@@ -31,11 +31,20 @@ export async function sendBrewCommand({ cups, strength }) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cups, strength }),
   });
-  if (!res.ok) throw new Error("Brew failed");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || "Brew failed");
+  }
 }
 
 export async function fetchSensorData() {
   const res = await apiFetch("/api/status");
   if (!res.ok) throw new Error("Status failed");
   return res.json(); // { temperature, water, slider }
+}
+
+export async function fetchStats(period) {
+  const res = await apiFetch(`/api/stats?period=${period}`);
+  if (!res.ok) throw new Error("Stats failed");
+  return res.json(); // { labels: [...], cups: [...] }
 }
