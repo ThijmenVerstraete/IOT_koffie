@@ -75,3 +75,4 @@ def brew():
 @require_role("user")
 def stats():
     return jsonify(handlers.get_stats(request.args.get("period", "day")))
+

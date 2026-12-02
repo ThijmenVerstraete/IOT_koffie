@@ -61,7 +61,6 @@ def save_sensor_reading(conn, temperature=None, water=None, slider=None):
         (temperature, water, slider),
     )
 
-
 # ---- Request handlers -------------------------------------------------------
 def get_status():
     return {**machine, "mqtt": mqtt_client.is_connected()}
