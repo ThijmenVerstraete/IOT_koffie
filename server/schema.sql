@@ -4,7 +4,8 @@ CREATE TABLE IF NOT EXISTS coffee_requests (
     requested_at TEXT    NOT NULL DEFAULT (datetime('now')),   -- UTC
     cups         INTEGER NOT NULL CHECK (cups BETWEEN 1 AND 6),
     strength     INTEGER NOT NULL CHECK (strength BETWEEN 1 AND 3),  -- 1 mild, 2 medium, 3 strong
-    water_used   INTEGER NOT NULL                              -- % of the tank
+    water_used   INTEGER NOT NULL,                             -- % of the tank
+    drink        TEXT    NOT NULL DEFAULT 'koffie'             -- 'koffie' or 'choco'
 );
 
 -- Readings from the machine / PSoC board

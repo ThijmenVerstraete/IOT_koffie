@@ -17,7 +17,10 @@ DB_PATH = os.environ.get("DATABASE", os.path.join(BASE_DIR, "database.db"))
 SCHEMA_PATH = os.path.join(BASE_DIR, "schema.sql")
 
 WATER_PER_CUP = 10
-machine = {"temperature": 20.0, "water": 80, "slider": None}
+# Afstand (cm) gemeten door sensor/afstand bij een leeg en een vol reservoir
+WATER_DIST_EMPTY_CM = float(os.getenv("WATER_DIST_EMPTY_CM", "40"))
+WATER_DIST_FULL_CM = float(os.getenv("WATER_DIST_FULL_CM", "5"))
+machine = {"temperature": 20.0, "water": 80, "distance": None, "slider": None}
 
 
 class ApiError(Exception):
@@ -45,6 +48,10 @@ def init_db():
     with get_db() as conn:
         with open(SCHEMA_PATH) as f:
             conn.executescript(f.read())
+        # Older databases were created before the drink column existed
+        columns = [row[1] for row in conn.execute("PRAGMA table_info(coffee_requests)")]
+        if "drink" not in columns:
+            conn.execute("ALTER TABLE coffee_requests ADD COLUMN drink TEXT NOT NULL DEFAULT 'koffie'")
         # Latest known value per column (a row may only contain some of them)
         for key, column in (("temperature", "temperature"), ("water", "water_level"), ("slider", "slider")):
             row = conn.execute(
@@ -62,8 +69,21 @@ def save_sensor_reading(conn, temperature=None, water=None, slider=None):
     )
 
 # ---- Request handlers -------------------------------------------------------
+@contextmanager
+def _mqtt_errors():
+    """Turn MQTT exceptions into ApiErrors."""
+    try:
+        yield
+    except mqtt_client.MqttOffline:
+        raise ApiError("Machine not reachable (MQTT offline)", 503)
+    except mqtt_client.MqttPublishFailed:
+        raise ApiError("Could not send the command to the machine", 502)
+    except mqtt_client.MachineBusy:
+        raise ApiError("The machine is already brewing", 409)
+
+
 def get_status():
-    return {**machine, "mqtt": mqtt_client.is_connected()}
+    return {**machine, "mqtt": mqtt_client.is_connected(), "busy": mqtt_client.is_busy()}
 
 
 def brew_coffee(data):
@@ -71,58 +91,74 @@ def brew_coffee(data):
     try:
         cups = int(data.get("cups", 1))
         strength = int(data.get("strength", 2))
+        drink = data.get("drink", "koffie")
     except (TypeError, ValueError, AttributeError):
         raise ApiError("cups and strength must be numbers")
     if not 1 <= cups <= 6 or not 1 <= strength <= 3:
         raise ApiError("cups must be 1-6 and strength 1-3")
+    if drink not in mqtt_client.DOSE_ANGLES:
+        raise ApiError(f"drink must be one of: {', '.join(mqtt_client.DOSE_ANGLES)}")
 
     water_used = cups * WATER_PER_CUP
     if machine["water"] < water_used:
         raise ApiError("Not enough water")
 
-    try:
-        mqtt_client.publish_brew(cups, strength)
-    except mqtt_client.MqttOffline:
-        raise ApiError("Machine not reachable (MQTT offline)", 503)
-    except mqtt_client.MqttPublishFailed:
-        raise ApiError("Could not send the command to the machine", 502)
+    with _mqtt_errors():
+        mqtt_client.start_brew(strength, drink)
 
     machine["water"] -= water_used  # the board's next sensor message corrects this
 
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO coffee_requests (cups, strength, water_used) VALUES (?, ?, ?)",
-            (cups, strength, water_used),
+            "INSERT INTO coffee_requests (cups, strength, water_used, drink) VALUES (?, ?, ?, ?)",
+            (cups, strength, water_used, drink),
         )
         save_sensor_reading(conn, machine["temperature"], machine["water"], machine["slider"])
 
-    print("mqtt should work")
-    return {"ok": True, "cups": cups, "strength": strength}
+    return {"ok": True, "cups": cups, "strength": strength, "drink": drink}
 
 
-def handle_sensor_message(payload):
-    """Called by mqtt_client for every message on the sensor topic (payload = bytes)."""
+def distance_to_water_percent(distance_cm):
+    """Ultrasone sensor zit boven het reservoir: hoe kleiner de afstand, hoe voller."""
+    span = WATER_DIST_EMPTY_CM - WATER_DIST_FULL_CM
+    percent = (WATER_DIST_EMPTY_CM - distance_cm) / span * 100
+    return round(min(100.0, max(0.0, percent)), 1)
+
+
+def handle_sensor_message(name, value):
+    """Called by mqtt_client per sensor message: name is "distance" (cm) or "temperature" (°C)."""
+    if name == "temperature":
+        machine["temperature"] = value
+        with get_db() as conn:
+            save_sensor_reading(conn, temperature=value)
+    elif name == "distance":
+        machine["distance"] = value
+        machine["water"] = distance_to_water_percent(value)
+        with get_db() as conn:
+            save_sensor_reading(conn, water=machine["water"])
+
+
+def set_relay(data):
+    """Manual control (admin): {"on": true/false}."""
+    on = data.get("on") if isinstance(data, dict) else None
+    if not isinstance(on, bool):
+        raise ApiError("on must be true or false")
+    with _mqtt_errors():
+        mqtt_client.set_relay(on)
+    return {"ok": True, "on": on}
+
+
+def set_servo(data):
+    """Manual control (admin): {"angle": 0-180}."""
     try:
-        data = json.loads(payload)
-        temperature = float(data["temperature"]) if "temperature" in data else None
-        water = float(data["water"]) if "water" in data else None
-        slider = int(data["slider"]) if "slider" in data else None
-    except (ValueError, TypeError):
-        print(f"MQTT: ignoring invalid sensor message: {payload!r}")
-        return False
-    if temperature is None and water is None and slider is None:
-        return False
-
-    if temperature is not None:
-        machine["temperature"] = temperature
-    if water is not None:
-        machine["water"] = water
-    if slider is not None:
-        machine["slider"] = slider
-
-    with get_db() as conn:
-        save_sensor_reading(conn, temperature, water, slider)
-    return True
+        angle = int(data.get("angle"))
+    except (TypeError, ValueError, AttributeError):
+        raise ApiError("angle must be a number")
+    if not 0 <= angle <= 180:
+        raise ApiError("angle must be 0-180")
+    with _mqtt_errors():
+        mqtt_client.set_servo(angle)
+    return {"ok": True, "angle": angle}
 
 
 def get_stats(period):

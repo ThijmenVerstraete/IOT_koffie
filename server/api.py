@@ -76,3 +76,14 @@ def brew():
 def stats():
     return jsonify(handlers.get_stats(request.args.get("period", "day")))
 
+
+@bp.route("/api/relay", methods=["POST"])
+@require_role("admin")
+def relay():
+    return jsonify(handlers.set_relay(request.get_json(force=True)))
+
+
+@bp.route("/api/servo", methods=["POST"])
+@require_role("admin")
+def servo():
+    return jsonify(handlers.set_servo(request.get_json(force=True)))

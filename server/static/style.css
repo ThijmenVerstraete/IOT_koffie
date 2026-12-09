@@ -123,3 +123,10 @@ input[type="range"] {
 }
 .period-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
 .chart-wrap { position: relative; height: 220px; }
+
+.drink { display: flex; gap: 8px; margin-top: 6px; }
+.drink-btn {
+  flex: 1; padding: 10px; border: 1px solid var(--track); border-radius: 10px;
+  background: transparent; color: var(--text); font-size: 0.95rem; cursor: pointer;
+}
+.drink-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }

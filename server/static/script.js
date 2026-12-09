@@ -13,6 +13,11 @@ const sliderEl = document.getElementById("slider");
 const waterBar = document.getElementById("water-bar");
 
 const STRENGTH_LABELS = { 1: "Mild", 2: "Medium", 3: "Sterk" };
+const DRINKS = {
+  koffie: { name: "koffie", button: "Koffie zetten", done: "Je koffie is klaar! ☕" },
+  choco: { name: "warme choco", button: "Warme choco maken", done: "Je warme choco is klaar! 🍫" },
+};
+let drink = "koffie";
 const WATER_PER_CUP = 10; // % water per kopje (voorbeeldwaarde)
 
 let state = { temperature: 20, water: 80, slider: null, brewing: false };
@@ -34,6 +39,14 @@ strengthInput.addEventListener("input", () => {
   strengthValue.textContent = STRENGTH_LABELS[strengthInput.value];
 });
 
+document.querySelectorAll(".drink-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    drink = btn.dataset.drink;
+    document.querySelectorAll(".drink-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    brewBtn.textContent = DRINKS[drink].button;
+  });
+});
+
 // ---- Koffie zetten ----
 brewBtn.addEventListener("click", async () => {
   const cups = Number(cupsInput.value);
@@ -46,10 +59,10 @@ brewBtn.addEventListener("click", async () => {
 
   state.brewing = true;
   brewBtn.disabled = true;
-  statusEl.textContent = `Bezig met ${cups} kopje(s) ${STRENGTH_LABELS[strength].toLowerCase()}...`;
+  statusEl.textContent = `Bezig met ${cups} kopje(s) ${STRENGTH_LABELS[strength].toLowerCase()} ${DRINKS[drink].name}...`;
 
   try {
-    await sendBrewCommand({ cups, strength });
+    await sendBrewCommand({ cups, strength, drink });
   } catch (err) {
     state.brewing = false;
     brewBtn.disabled = false;
@@ -59,7 +72,7 @@ brewBtn.addEventListener("click", async () => {
 
   state.brewing = false;
   brewBtn.disabled = false;
-  statusEl.textContent = "Je koffie is klaar! ☕";
+  statusEl.textContent = DRINKS[drink].done;
   pollSensors();
   loadStats();
 });

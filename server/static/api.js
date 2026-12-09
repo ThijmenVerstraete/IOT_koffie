@@ -25,11 +25,11 @@ export async function apiFetch(url, options = {}) {
 }
 
 // ---- Calls to the Flask server ----
-export async function sendBrewCommand({ cups, strength }) {
+export async function sendBrewCommand({ cups, strength, drink }) {
   const res = await apiFetch("/api/brew", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ cups, strength }),
+    body: JSON.stringify({ cups, strength, drink }),
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
@@ -40,7 +40,7 @@ export async function sendBrewCommand({ cups, strength }) {
 export async function fetchSensorData() {
   const res = await apiFetch("/api/status");
   if (!res.ok) throw new Error("Status failed");
-  return res.json(); // { temperature, water, slider }
+  return res.json(); // { temperature, water, distance, slider, mqtt, busy }
 }
 
 export async function fetchStats(period) {
