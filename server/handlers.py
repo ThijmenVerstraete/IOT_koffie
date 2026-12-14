@@ -52,6 +52,8 @@ def init_db():
         columns = [row[1] for row in conn.execute("PRAGMA table_info(coffee_requests)")]
         if "drink" not in columns:
             conn.execute("ALTER TABLE coffee_requests ADD COLUMN drink TEXT NOT NULL DEFAULT 'koffie'")
+        if "user_id" not in columns:
+            conn.execute("ALTER TABLE coffee_requests ADD COLUMN user_id INTEGER REFERENCES users (id)")
         # Latest known value per column (a row may only contain some of them)
         for key, column in (("temperature", "temperature"), ("water", "water_level"), ("slider", "slider")):
             row = conn.execute(
@@ -86,7 +88,7 @@ def get_status():
     return {**machine, "mqtt": mqtt_client.is_connected(), "busy": mqtt_client.is_busy()}
 
 
-def brew_coffee(data):
+def brew_coffee(data, user):
     """Validate the request, send the command over MQTT and record it."""
     try:
         cups = int(data.get("cups", 1))
@@ -110,8 +112,9 @@ def brew_coffee(data):
 
     with get_db() as conn:
         conn.execute(
-            "INSERT INTO coffee_requests (cups, strength, water_used, drink) VALUES (?, ?, ?, ?)",
-            (cups, strength, water_used, drink),
+            "INSERT INTO coffee_requests (cups, strength, water_used, drink, user_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (cups, strength, water_used, drink, user["id"]),
         )
         save_sensor_reading(conn, machine["temperature"], machine["water"], machine["slider"])
 

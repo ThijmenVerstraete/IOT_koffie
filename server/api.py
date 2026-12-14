@@ -1,49 +1,32 @@
-"""The HTTP side: routes and API-key checks. Parses the request, calls handlers.py, returns JSON."""
-import hmac
-import os
+"""The HTTP side: routes and token checks. Parses the request, calls handlers.py / auth.py, returns JSON."""
 from functools import wraps
 
-from dotenv import load_dotenv
 from flask import Blueprint, jsonify, render_template, request
 
+import auth
 import handlers
-
-load_dotenv()
 
 bp = Blueprint("api", __name__)
 
-# Keys staan in een .env
-API_KEYS = {
-    "admin": os.getenv("ADMIN_API_KEY"),
-    "user": os.getenv("USER_API_KEY"),
-}
-ROLE_LEVEL = {"user": 1, "admin": 2}
 
-
-# ---- API keys ---------------------------------------------------------------
-def role_for_key(key):
-    """Return the role belonging to this key, or None. Constant-time compare."""
-    found = None
-    for role, secret in API_KEYS.items():
-        if not secret:
-            continue
-        if hmac.compare_digest(key.encode(), secret.encode()):
-            found = role
-    return found
+# ---- Tokens -----------------------------------------------------------------
+def bearer_token():
+    header = request.headers.get("Authorization", "")
+    scheme, _, token = header.partition(" ")
+    return token.strip() if scheme.lower() == "bearer" else ""
 
 
 def require_role(minimum):
-    """Decorator: request needs a valid 'X-API-Key' header with at least this role."""
+    """Decorator: request needs 'Authorization: Bearer <token>' of a user with at least this role."""
     def decorator(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
-            key = request.headers.get("X-API-Key", "")
-            role = role_for_key(key) if key else None
-            if role is None:
-                return jsonify(error="Missing or invalid API key"), 401
-            if ROLE_LEVEL[role] < ROLE_LEVEL[minimum]:
-                return jsonify(error="Admin key required"), 403
-            request.role = role
+            user = auth.user_for_token(bearer_token())
+            if user is None:
+                return jsonify(error="Not logged in or session expired"), 401
+            if auth.ROLE_LEVEL[user["role"]] < auth.ROLE_LEVEL[minimum]:
+                return jsonify(error="Admin rights required"), 403
+            request.user = user
             return view(*args, **kwargs)
         return wrapper
     return decorator
@@ -60,7 +43,31 @@ def home():
     return render_template("index.html")
 
 
+@bp.route("/login")
+def login_page():
+    return render_template("login.html")
+
+
+@bp.route("/api/login", methods=["POST"])
+def login():
+    return jsonify(auth.login(request.get_json(silent=True)))
+
+
+@bp.route("/api/logout", methods=["POST"])
+@require_role("user")
+def logout():
+    auth.logout(bearer_token())
+    return jsonify(ok=True)
+
+
+@bp.route("/api/me")
+@require_role("user")
+def me():
+    return jsonify(request.user)
+
+
 @bp.route("/api/status")
+@require_role("user")
 def status():
     return jsonify(handlers.get_status())
 
@@ -68,7 +75,7 @@ def status():
 @bp.route("/api/brew", methods=["POST"])
 @require_role("user")
 def brew():
-    return jsonify(handlers.brew_coffee(request.get_json(force=True)))
+    return jsonify(handlers.brew_coffee(request.get_json(silent=True), request.user))
 
 
 @bp.route("/api/stats")
@@ -80,10 +87,10 @@ def stats():
 @bp.route("/api/relay", methods=["POST"])
 @require_role("admin")
 def relay():
-    return jsonify(handlers.set_relay(request.get_json(force=True)))
+    return jsonify(handlers.set_relay(request.get_json(silent=True)))
 
 
 @bp.route("/api/servo", methods=["POST"])
 @require_role("admin")
 def servo():
-    return jsonify(handlers.set_servo(request.get_json(force=True)))
+    return jsonify(handlers.set_servo(request.get_json(silent=True)))

@@ -2,34 +2,95 @@
 <html lang="nl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#6f4e37">
   <title>Koffiemachine</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
-<body>
-  <main class="card">
-    <h1>☕ Koffiemachine</h1>
-    <p class="status" id="status">Klaar om te zetten</p>
+<body class="dashboard-page">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-icon">☕</span>
+        <div class="brand-text">
+          <h1>Koffiemachine</h1>
+          <p class="status" id="status">Klaar om te zetten</p>
+        </div>
+      </div>
+      <div class="userbar">
+        <span class="user-label">👤 <strong id="user-name">…</strong></span>
+        <button type="button" id="logout-btn" class="ghost-btn">Uitloggen</button>
+      </div>
+    </div>
+  </header>
 
-    <!-- Alleen-lezen waarden -->
-    <section class="readouts">
-      <div class="readout">
-        <span class="label">Temperatuur</span>
-        <span class="value"><span id="temperature">--</span> °C</span>
+  <main class="dashboard">
+    <!-- Machine: waterkan + kopje -->
+    <section class="panel machine">
+      <div class="machine-head">
+        <h2>Machine</h2>
+        <div class="chips">
+          <span class="chip">🌡️ <span id="temperature">--</span> °C</span>
+          <span class="chip" id="water-chip">💧 <span id="water">--</span> %</span>
+        </div>
       </div>
-      <div class="readout">
-        <span class="label">Waterstand</span>
-        <span class="value"><span id="water">--</span> %</span>
-        <div class="bar"><div class="bar-fill" id="water-bar"></div></div>
-      </div>
-      <div class="readout wide">
-        <span class="label">PSoC 6 CapSense-slider</span>
-        <span class="value"><span id="slider">--</span> %</span>
+
+      <div class="visuals">
+        <figure class="visual">
+          <svg class="jug" viewBox="0 0 130 150" role="img" aria-label="Waterkan">
+            <defs>
+              <clipPath id="jug-clip">
+                <path d="M24 22 H96 L90 134 Q89 142 81 142 H39 Q31 142 30 134 Z" />
+              </clipPath>
+            </defs>
+            <!-- water -->
+            <g clip-path="url(#jug-clip)">
+              <g id="jug-water" class="liquid-level" style="transform: translateY(120px)">
+                <path class="wave water" d="M-130 26 Q-113.75 18 -97.5 26 T-65 26 T-32.5 26 T0 26 T32.5 26 T65 26 T97.5 26 T130 26 T162.5 26 T195 26 T227.5 26 T260 26 V300 H-130 Z" />
+              </g>
+            </g>
+            <!-- kan -->
+            <path class="outline" d="M24 22 H96 L90 134 Q89 142 81 142 H39 Q31 142 30 134 Z" />
+            <path class="outline" d="M24 22 L10 12" />
+            <path class="outline" d="M95 42 Q122 44 120 74 Q118 104 91 106" />
+            <!-- maatstreepjes -->
+            <path class="ticks-line" d="M32 50 H42 M33 78 H43 M34 106 H44" />
+          </svg>
+          <figcaption>Waterkan</figcaption>
+        </figure>
+
+        <figure class="visual">
+          <svg class="cup" viewBox="0 0 150 150" role="img" aria-label="Koffietas">
+            <defs>
+              <clipPath id="cup-clip">
+                <path d="M22 50 H112 L104 120 Q102 132 90 132 H44 Q32 132 30 120 Z" />
+              </clipPath>
+            </defs>
+            <!-- stoom -->
+            <g id="steam" class="steam">
+              <path d="M50 40 Q42 30 50 20 Q58 10 50 2" />
+              <path d="M67 40 Q59 30 67 20 Q75 10 67 2" />
+              <path d="M84 40 Q76 30 84 20 Q92 10 84 2" />
+            </g>
+            <!-- koffie -->
+            <g clip-path="url(#cup-clip)">
+              <g id="cup-fill" class="liquid-level" style="transform: translateY(90px)">
+                <path id="cup-liquid" class="wave koffie" d="M-150 54 Q-131 48 -112.5 54 T-75 54 T-37.5 54 T0 54 T37.5 54 T75 54 T112.5 54 T150 54 T187.5 54 T225 54 T262.5 54 T300 54 V300 H-150 Z" />
+              </g>
+            </g>
+            <!-- tas -->
+            <path class="outline" d="M22 50 H112 L104 120 Q102 132 90 132 H44 Q32 132 30 120 Z" />
+            <path class="outline" d="M110 64 Q136 62 134 84 Q132 106 104 108" />
+            <ellipse class="saucer" cx="67" cy="140" rx="58" ry="7" />
+          </svg>
+          <figcaption id="cup-caption">Jouw kopje</figcaption>
+        </figure>
       </div>
     </section>
 
     <!-- Instellingen -->
-    <section class="controls">
+    <section class="panel controls">
+      <h2>Bestellen</h2>
       <div class="control">
         <span class="label">Drank</span>
         <div class="drink">
@@ -48,11 +109,11 @@
         <input type="range" id="strength" min="1" max="3" step="1" value="2">
         <div class="ticks"><span>Mild</span><span>Medium</span><span>Sterk</span></div>
       </div>
+
+      <button id="brew-btn" type="button">Koffie zetten</button>
     </section>
 
-    <button id="brew-btn" type="button">Koffie zetten</button>
-
-    <section class="usage">
+    <section class="panel usage">
       <div class="usage-head">
         <h2>Koffieverbruik</h2>
         <div class="period">

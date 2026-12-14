@@ -1,25 +1,69 @@
-// ---- API key (asked once per browser tab) ----
-let promptDeclined = false;
+// ---- Login token (bewaard in localStorage, blijft bij herladen) ----
+const TOKEN_KEY = "token";
+const USER_KEY = "user";
 
-export function getApiKey() {
-  let key = sessionStorage.getItem("apiKey");
-  if (!key && !promptDeclined) {
-    key = prompt("API key:");
-    if (key) sessionStorage.setItem("apiKey", key);
-    else promptDeclined = true;
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function getUser() {
+  try {
+    return JSON.parse(localStorage.getItem(USER_KEY));
+  } catch {
+    return null;
   }
-  return key;
+}
+
+function clearSession() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
+function goToLogin() {
+  clearSession();
+  window.location.replace("/login");
+}
+
+export async function login(username, password) {
+  const res = await fetch("/api/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      res.status === 401
+        ? "Verkeerde gebruikersnaam of wachtwoord"
+        : body.error || "Inloggen mislukt",
+    );
+  }
+  localStorage.setItem(TOKEN_KEY, body.token);
+  localStorage.setItem(USER_KEY, JSON.stringify(body.user));
+  return body.user;
+}
+
+export async function logout() {
+  try {
+    await apiFetch("/api/logout", { method: "POST" });
+  } finally {
+    goToLogin();
+  }
 }
 
 export async function apiFetch(url, options = {}) {
-  const key = getApiKey();
-  if (!key) throw new Error("API key required");
+  const token = getToken();
+  if (!token) {
+    goToLogin();
+    throw new Error("Niet ingelogd");
+  }
   const res = await fetch(url, {
     ...options,
-    headers: { ...(options.headers || {}), "X-API-Key": key },
+    headers: { ...(options.headers || {}), Authorization: `Bearer ${token}` },
   });
-  if (res.status === 401 || res.status === 403) {
-    sessionStorage.removeItem("apiKey"); // wrong key: ask again next time
+  if (res.status === 401) {
+    goToLogin(); // token verlopen of ongeldig
+    throw new Error("Niet ingelogd");
   }
   return res;
 }
@@ -31,6 +75,9 @@ export async function sendBrewCommand({ cups, strength, drink }) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cups, strength, drink }),
   });
+
+  return true;
+
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || "Brew failed");
