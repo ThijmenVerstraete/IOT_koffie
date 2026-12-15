@@ -111,7 +111,7 @@
  * generate a unique client identifier by appending a timestamp to the
  * 'MQTT_CLIENT_IDENTIFIER' string. Example: 'psoc6-mqtt-client5927'
  */
-#define GENERATE_UNIQUE_CLIENT_ID         ( 1 )
+#define GENERATE_UNIQUE_CLIENT_ID         ( 0 )
 
 /* The longest client identifier that an MQTT server must accept (as defined
  * by the MQTT 3.1.1 spec) is 23 characters. However some MQTT brokers support

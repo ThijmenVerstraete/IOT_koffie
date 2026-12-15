@@ -69,7 +69,7 @@
 
 /* LwIP header files */
 #include "lwip/netif.h"
-
+#include "device_config.h"
 /******************************************************************************
 * Macros
 ******************************************************************************/
@@ -466,7 +466,7 @@ static cy_rslt_t mqtt_connect(void)
     cy_rslt_t result = CY_RSLT_SUCCESS;
 
     /* MQTT client identifier string. */
-    char mqtt_client_identifier[(MQTT_CLIENT_IDENTIFIER_MAX_LEN + 1)] = MQTT_CLIENT_IDENTIFIER;
+    char mqtt_client_identifier[MQTT_CLIENT_IDENTIFIER_MAX_LEN + 1] = DEVICE_CLIENT_ID;
 
     /* Configure the user credentials as a part of MQTT Connect packet */
     if (strlen(MQTT_USERNAME) > 0)

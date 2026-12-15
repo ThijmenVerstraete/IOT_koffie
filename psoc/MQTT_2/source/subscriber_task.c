@@ -59,6 +59,11 @@
 #include "cy_retarget_io.h"
 #include <stdlib.h>
 #include "servo.h"
+
+#include "queue.h"
+#include "task.h"
+
+#include "device_config.h"
 /******************************************************************************
 * Macros
 ******************************************************************************/
@@ -77,6 +82,22 @@
 #define SUBSCRIBER_TASK_QUEUE_LENGTH            (1u)
 
 #define RELAY_PIN P9_3
+
+typedef enum
+{
+    ACTUATOR_SERVO,
+    ACTUATOR_RELAY
+} actuator_type_t;
+
+typedef struct
+{
+    actuator_type_t type;
+    int value;
+} actuator_command_t;
+
+#define ACTUATOR_QUEUE_LENGTH 10
+
+static QueueHandle_t actuator_queue = NULL;
 
 /******************************************************************************
 * Global Variables
@@ -97,13 +118,13 @@ static cy_mqtt_subscribe_info_t subscribe_info[] =
 {
     {
         .qos = (cy_mqtt_qos_t)MQTT_MESSAGES_QOS,
-        .topic = "servo/hoek",
-        .topic_len = strlen("servo/hoek")
+        .topic = TOPIC_SERVO,
+        .topic_len = sizeof(TOPIC_SERVO) - 1
     },
     {
         .qos = (cy_mqtt_qos_t)MQTT_MESSAGES_QOS,
-        .topic = "relais/status",
-        .topic_len = strlen("relais/status")
+        .topic = TOPIC_RELAIS,
+        .topic_len = sizeof(TOPIC_RELAIS) - 1
     }
 };
 /******************************************************************************
@@ -131,12 +152,19 @@ void print_heap_usage(char *msg);
  ******************************************************************************/
 void subscriber_task(void *pvParameters)
 {
+	
 	cyhal_gpio_init(RELAY_PIN,
                 CYHAL_GPIO_DIR_OUTPUT,
                 CYHAL_GPIO_DRIVE_STRONG,
                 false);
 	cyhal_gpio_write(RELAY_PIN, false);
 	servo_init();
+	actuator_queue = xQueueCreate(
+    ACTUATOR_QUEUE_LENGTH,
+    sizeof(actuator_command_t)
+);
+
+configASSERT(actuator_queue != NULL);
     subscriber_data_t subscriber_q_data;
 
     /* To avoid compiler warnings */
@@ -154,39 +182,38 @@ void subscriber_task(void *pvParameters)
 
 	
 	
-    while (true)
+while (true)
+{
+    actuator_command_t command;
+
+    if (xQueueReceive(
+            actuator_queue,
+            &command,
+            portMAX_DELAY) == pdTRUE)
     {
-        /* Wait for commands from other tasks and callbacks. */
-        if (pdTRUE == xQueueReceive(subscriber_task_q, &subscriber_q_data, portMAX_DELAY))
+        switch (command.type)
         {
-            switch(subscriber_q_data.cmd)
-            {
-                case SUBSCRIBE_TO_TOPIC:
-                {
-                    subscribe_to_topic();
-                    break;
-                }
+            case ACTUATOR_SERVO:
 
-                case UNSUBSCRIBE_FROM_TOPIC:
-                {
-                    unsubscribe_from_topic();
-                    break;
-                }
+                set_servo_angle((float)command.value);
 
-                case UPDATE_DEVICE_STATE:
-                {
-                    /* Update the LED state as per received notification. */
-                    cyhal_gpio_write(CYBSP_USER_LED, subscriber_q_data.data);
+                printf("Servo ingesteld op %d graden\r\n",
+                       command.value);
+                break;
 
-                    /* Update the current device state extern variable. */
-                    current_device_state = subscriber_q_data.data;
+            case ACTUATOR_RELAY:
 
-                    print_heap_usage("subscriber_task: After updating LED state");
-                    break;
-                }
-            }
+                cyhal_gpio_write(
+                    RELAY_PIN,
+                    command.value != 0
+                );
+
+                printf("Relais %s\r\n",
+                       command.value ? "AAN" : "UIT");
+                break;
         }
     }
+}
 }
 
 /******************************************************************************
@@ -254,53 +281,85 @@ static void subscribe_to_topic(void)
  *  void
  *
  ******************************************************************************/
-void mqtt_subscription_callback(cy_mqtt_publish_info_t *received_msg_info)
+void mqtt_subscription_callback(
+    cy_mqtt_publish_info_t *received_msg_info)
 {
-	printf("Bericht ontvangen op topic %.*s\r\n",
-       received_msg_info->topic_len,
-       received_msg_info->topic);
-	if(strncmp((char *)received_msg_info->topic,
-           "servo/hoek",
-           received_msg_info->topic_len) == 0){
-    	char angle_string[16];
+    actuator_command_t command;
 
-    memcpy(angle_string,
-           received_msg_info->payload,
-           received_msg_info->payload_len);
-
-    angle_string[received_msg_info->payload_len] = '\0';
-
-    int angle = atoi(angle_string);
-
-    printf("Servo hoek ontvangen: %d\r\n", angle);
-
-    set_servo_angle((float)angle);
-	}
-	else if(strncmp((char *)received_msg_info->topic,
-                "relais/status",
-                received_msg_info->topic_len) == 0)
-{
-    char buffer[32];
-
-    memcpy(buffer,
-           received_msg_info->payload,
-           received_msg_info->payload_len);
-
-    buffer[received_msg_info->payload_len] = '\0';
-
-    printf("Payload ontvangen: '%s'\r\n", buffer);
-
-    if(strcmp(buffer, "ON") == 0)
+    if (actuator_queue == NULL)
     {
-        cyhal_gpio_write(RELAY_PIN, true);
-        printf("Relais AAN\r\n");
+        return;
     }
-    else if(strcmp(buffer, "OFF") == 0)
+
+    if (received_msg_info == NULL ||
+        received_msg_info->topic == NULL ||
+        received_msg_info->payload == NULL)
     {
-        cyhal_gpio_write(RELAY_PIN, false);
-        printf("Relais UIT\r\n");
+        return;
     }
-}
+
+    if (received_msg_info->topic_len == sizeof(TOPIC_SERVO) - 1 &&
+    memcmp(received_msg_info->topic,
+           TOPIC_SERVO,
+           sizeof(TOPIC_SERVO) - 1) == 0){
+        char buffer[16];
+
+        if (received_msg_info->payload_len == 0 ||
+            received_msg_info->payload_len >= sizeof(buffer))
+        {
+            return;
+        }
+
+        memcpy(buffer,
+               received_msg_info->payload,
+               received_msg_info->payload_len);
+
+        buffer[received_msg_info->payload_len] = '\0';
+
+        char *endptr;
+        long angle = strtol(buffer, &endptr, 10);
+
+        if (*endptr != '\0' || angle < 0 || angle > 180)
+        {
+            return;
+        }
+
+        command.type = ACTUATOR_SERVO;
+        command.value = (int)angle;
+    }
+    else if (
+    received_msg_info->topic_len == sizeof(TOPIC_RELAIS) - 1 &&
+    memcmp(received_msg_info->topic,
+           TOPIC_RELAIS,
+           sizeof(TOPIC_RELAIS) - 1) == 0)
+    {
+        if (received_msg_info->payload_len == 2 &&
+            memcmp(received_msg_info->payload, "ON", 2) == 0)
+        {
+            command.type = ACTUATOR_RELAY;
+            command.value = 1;
+        }
+        else if (
+            received_msg_info->payload_len == 3 &&
+            memcmp(received_msg_info->payload, "OFF", 3) == 0)
+        {
+            command.type = ACTUATOR_RELAY;
+            command.value = 0;
+        }
+        else
+        {
+            return;
+        }
+    }
+    else
+    {
+        return;
+    }
+
+    if (xQueueSend(actuator_queue, &command, 0) != pdPASS)
+    {
+        printf("Actuator queue vol\r\n");
+    }
 }
 /******************************************************************************
  * Function Name: unsubscribe_from_topic

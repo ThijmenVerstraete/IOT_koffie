@@ -65,12 +65,22 @@
 
 #include <string.h>
 
+#include "task.h"
+#include "device_config.h"
 #define TRIG_PIN P9_0
 #define ECHO_PIN P9_1
+
+/* Low-Power Timer */
+#define LPTIMER_COUNTS 32768u //1s
+#define LPTIMER_PRIORITY 5u
+
+static cyhal_lptimer_t sensor_timer;
+static TaskHandle_t sensor_task_handle = NULL;
 
 static cyhal_gpio_t trig = TRIG_PIN;
 static cyhal_gpio_t echo = ECHO_PIN;
 static cyhal_timer_t timer_obj;
+
 
 /******************************************************************************
 * Macros
@@ -141,6 +151,35 @@ cyhal_gpio_callback_data_t cb_data =
  *  void
  *
  ******************************************************************************/
+
+
+static void sensor_timer_callback(
+    void *callback_arg,
+    cyhal_lptimer_event_t event)
+{
+    (void)callback_arg;
+    (void)event;
+
+    BaseType_t higherPriorityTaskWoken = pdFALSE;
+
+    /* Volgende interrupt over 10 seconden */
+    cyhal_lptimer_set_delay(
+        &sensor_timer,
+        LPTIMER_COUNTS
+    );
+
+    if (sensor_task_handle != NULL)
+    {
+        vTaskNotifyGiveFromISR(
+            sensor_task_handle,
+            &higherPriorityTaskWoken
+        );
+
+        portYIELD_FROM_ISR(higherPriorityTaskWoken);
+    }
+}
+
+
 float hcsr04_measure(void)
 {
     uint32_t startTime;
@@ -184,23 +223,108 @@ return (endTime - startTime) / 58.0f;
 }
 void publisher_task(void *pvParameters)
 {
+	
     cy_rslt_t result;
 
     (void) pvParameters;
 
     publisher_init();
 
+/* Publisher-task handle opslaan */
+sensor_task_handle = xTaskGetCurrentTaskHandle();
+
+/* Low-Power Timer initialiseren */
+result = cyhal_lptimer_init(&sensor_timer);
+
+if (result != CY_RSLT_SUCCESS)
+{
+    printf("LPTimer initialisatie mislukt: 0x%08lX\r\n",
+           (unsigned long)result);
+
+    vTaskDelete(NULL);
+}
+
+/* Timer instellen op 10 seconden */
+result = cyhal_lptimer_set_delay(
+    &sensor_timer,
+    LPTIMER_COUNTS
+);
+
+if (result != CY_RSLT_SUCCESS)
+{
+    printf("LPTimer configuratie mislukt: 0x%08lX\r\n",
+           (unsigned long)result);
+
+    vTaskDelete(NULL);
+}
+
+/* Interrupt callback registreren */
+cyhal_lptimer_register_callback(
+    &sensor_timer,
+    sensor_timer_callback,
+    NULL
+);
+
+/* Timerinterrupt inschakelen */
+cyhal_lptimer_enable_event(
+    &sensor_timer,
+    CYHAL_LPTIMER_COMPARE_MATCH,
+    LPTIMER_PRIORITY,
+    true
+);
+
+/* Timer opnieuw laden */
+result = cyhal_lptimer_reload(&sensor_timer);
+
+if (result != CY_RSLT_SUCCESS)
+{
+    printf("LPTimer reload mislukt\r\n");
+    vTaskDelete(NULL);
+}
+
+printf("LPTimer gestart: interval 10 seconden\r\n");
+
     publisher_task_q = xQueueCreate(
         PUBLISHER_TASK_QUEUE_LENGTH,
         sizeof(publisher_data_t)
     );
+bool mqtt_active = true;
 
-    while (true)
+while (true)
+{
+    publisher_data_t command;
+
+    /* Wachten op timer */
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+
+    /* MQTT-commando's verwerken */
+    while (xQueueReceive(
+        publisher_task_q,
+        &command,
+        0
+    ) == pdTRUE)
     {
-        /* =====================================
-         * 1. HC-SR04 AFSTAND
-         * ===================================== */
+        switch (command.cmd)
+        {
+            case PUBLISHER_DEINIT:
+                mqtt_active = false;
+                printf("MQTT publisher gepauzeerd\r\n");
+                break;
 
+            case PUBLISHER_INIT:
+                mqtt_active = true;
+                printf("MQTT publisher hervat\r\n");
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    if (!mqtt_active)
+    {
+        continue;
+    }
         float afstand = hcsr04_measure();
 
         char afstand_payload[32];
@@ -214,9 +338,8 @@ void publisher_task(void *pvParameters)
                 afstand
             );
 
-            publish_info.topic = "sensor/afstand";
-            publish_info.topic_len =
-                strlen("sensor/afstand");
+            publish_info.topic = TOPIC_AFSTAND;
+			publish_info.topic_len = sizeof(TOPIC_AFSTAND) - 1;
 
             publish_info.payload = afstand_payload;
             publish_info.payload_len =
@@ -268,9 +391,8 @@ void publisher_task(void *pvParameters)
                 object_temp
             );
 
-            publish_info.topic = "sensor/temperatuur";
-            publish_info.topic_len =
-                strlen("sensor/temperatuur");
+            publish_info.topic = TOPIC_TEMPERATUUR;
+			publish_info.topic_len = sizeof(TOPIC_TEMPERATUUR) - 1;
 
             publish_info.payload = temp_payload;
             publish_info.payload_len =
@@ -318,9 +440,8 @@ void publisher_task(void *pvParameters)
                 omgeving_temp
             );
 
-            publish_info.topic = "sensor/omgeving";
-            publish_info.topic_len =
-                strlen("sensor/omgeving");
+            publish_info.topic = TOPIC_OMGEVING;
+			publish_info.topic_len = sizeof(TOPIC_OMGEVING) - 1;
 
             publish_info.payload = omgeving_payload;
             publish_info.payload_len =
@@ -343,7 +464,7 @@ void publisher_task(void *pvParameters)
 
         printf("----------------------------\r\n");
 
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        
     }
 }
 
