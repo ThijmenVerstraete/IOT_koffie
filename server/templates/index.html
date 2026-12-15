@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#6f4e37">
   <title>Koffiemachine</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body class="dashboard-page">
@@ -121,7 +122,22 @@
           <button type="button" class="period-btn active" data-period="day">7 dagen</button>
         </div>
       </div>
+      <div class="chips usage-stats">
+        <span class="chip stat-mean">Gemiddeld: <span id="usage-mean">--</span></span>
+        <span class="chip stat-median">Mediaan: <span id="usage-median">--</span></span>
+      </div>
       <div class="chart-wrap"><canvas id="usage-chart"></canvas></div>
+    </section>
+
+    <!-- Alleen zichtbaar voor admins (de server controleert dit ook) -->
+    <section class="panel prediction" id="prediction-panel" hidden>
+      <div class="usage-head">
+        <h2>Voorspelling volgende bestelling <span class="badge">Admin</span></h2>
+        <button type="button" class="period-btn" id="prediction-refresh">Vernieuwen</button>
+      </div>
+      <p class="prediction-main" id="prediction-main">Laden…</p>
+      <p class="prediction-sub" id="prediction-sub"></p>
+      <dl class="prediction-stats" id="prediction-stats"></dl>
     </section>
   </main>
 

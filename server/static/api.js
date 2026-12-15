@@ -76,12 +76,10 @@ export async function sendBrewCommand({ cups, strength, drink }) {
     body: JSON.stringify({ cups, strength, drink }),
   });
 
-  return true;
+  const body = await res.json().catch(() => ({}));
 
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || "Brew failed");
-  }
+  if (!res.ok) throw new Error(body.error || "Zetten mislukt");
+  return body; // { ok, cups, strength, drink, dose_seconds, fill_seconds }
 }
 
 export async function fetchSensorData() {
@@ -94,4 +92,11 @@ export async function fetchStats(period) {
   const res = await apiFetch(`/api/stats?period=${period}`);
   if (!res.ok) throw new Error("Stats failed");
   return res.json(); // { labels: [...], cups: [...] }
+}
+
+export async function fetchPrediction() {
+  const res = await apiFetch("/api/prediction");
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Voorspelling mislukt");
+  return body; // { predicted_at, last_request_at, overdue, evaluation, top_features, ... }
 }

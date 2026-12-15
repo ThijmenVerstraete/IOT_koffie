@@ -5,6 +5,7 @@ from flask import Blueprint, jsonify, render_template, request
 
 import auth
 import handlers
+import prediction
 
 bp = Blueprint("api", __name__)
 
@@ -82,6 +83,12 @@ def brew():
 @require_role("user")
 def stats():
     return jsonify(handlers.get_stats(request.args.get("period", "day")))
+
+
+@bp.route("/api/prediction")
+@require_role("admin")
+def next_order_prediction():
+    return jsonify(prediction.get_prediction())
 
 
 @bp.route("/api/relay", methods=["POST"])

@@ -118,7 +118,13 @@ def brew_coffee(data, user):
         )
         save_sensor_reading(conn, machine["temperature"], machine["water"], machine["slider"])
 
-    return {"ok": True, "cups": cups, "strength": strength, "drink": drink}
+    return {
+        "ok": True,
+        "cups": cups,
+        "strength": strength,
+        "drink": drink,
+        **mqtt_client.brew_timing(strength),
+    }
 
 
 def distance_to_water_percent(distance_cm):

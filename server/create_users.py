@@ -22,6 +22,7 @@ USERS = [
 def new_password():
     return secrets.token_urlsafe(9)  # 12 characters
 
+# admin      InZOM2RpVGOI
 # thijmen    0DFKpuktbvH2
 # sander     0DioPDmpoBwD
 # tijs       7_Pt0LG8jRHU

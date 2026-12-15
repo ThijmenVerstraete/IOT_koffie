@@ -1,4 +1,5 @@
 # pip install -r requirements.txt
 flask>=3.0,<4
 python-dotenv>=1.0,<2
-paho-mqtt>=2.0,<3
+paho-mqtt>=2.0,<3pandas>=2.0,<4
+scikit-learn>=1.3,<2

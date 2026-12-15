@@ -39,6 +39,9 @@ DOSE_ANGLES = {
 SERVO_SECONDS_PER_STRENGTH = float(os.getenv("SERVO_SECONDS_PER_STRENGTH", "1"))
 STRENGTHS = (1, 2, 3)
 RELAY_PULSE_SECONDS = float(os.getenv("RELAY_PULSE_SECONDS", "1"))
+# Hoe lang het echt duurt voor het kopje vol is na het indrukken van de knop.
+# Standaard even lang als de relaispuls; meet het en zet het in .env als het afwijkt.
+BREW_FILL_SECONDS = float(os.getenv("BREW_FILL_SECONDS", str(RELAY_PULSE_SECONDS)))
 
 _client = None
 _on_sensor_value = None  # callback given to start(): called with (name, float)
@@ -81,6 +84,14 @@ def set_relay(on):
 def set_servo(angle):
     """Draai de servo naar een hoek (0-180 graden)."""
     _publish(TOPIC_SERVO, int(angle))
+
+
+def brew_timing(strength):
+    """How long each phase of start_brew() takes, so the website can animate along."""
+    return {
+        "dose_seconds": SERVO_SECONDS_PER_STRENGTH * strength,  # servo open, cup still empty
+        "fill_seconds": BREW_FILL_SECONDS,  # relay pressed, cup filling
+    }
 
 
 def _finish_brew(strength):
