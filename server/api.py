@@ -73,6 +73,12 @@ def status():
     return jsonify(handlers.get_status())
 
 
+@bp.route("/api/machines/<machine_id>", methods=["PUT"])
+@require_role("admin")
+def rename_machine(machine_id):
+    return jsonify(handlers.rename_machine(machine_id, request.get_json(silent=True)))
+
+
 @bp.route("/api/brew", methods=["POST"])
 @require_role("user")
 def brew():

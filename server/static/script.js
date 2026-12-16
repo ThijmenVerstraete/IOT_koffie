@@ -3,6 +3,7 @@ import {
   fetchSensorData,
   fetchStats,
   fetchPrediction,
+  renameMachine,
   getToken,
   getUser,
   logout,
@@ -21,8 +22,11 @@ const strengthValue = document.getElementById("strength-value");
 const brewBtn = document.getElementById("brew-btn");
 const statusEl = document.getElementById("status");
 const tempEl = document.getElementById("temperature");
+const ambientEl = document.getElementById("ambient");
 const waterEl = document.getElementById("water");
 const waterChip = document.getElementById("water-chip");
+const busyChip = document.getElementById("busy-chip");
+const machinePicker = document.getElementById("machine-picker");
 const jugWater = document.getElementById("jug-water");
 const jugWave = jugWater.querySelector(".wave");
 const cupFill = document.getElementById("cup-fill");
@@ -51,17 +55,63 @@ const DRINKS = {
 let drink = "koffie";
 const WATER_PER_CUP = 10; // % water per kopje (voorbeeldwaarde)
 
-let state = { temperature: 20, water: 80, brewing: false };
+// machines: lijst van de server, machineId: gekozen machine (onthouden in localStorage)
+const MACHINE_KEY = "machine";
+let state = { machines: [], machineId: localStorage.getItem(MACHINE_KEY), brewing: false };
+
+const currentMachine = () => state.machines.find((m) => m.id === state.machineId);
+const known = (value) => value !== null && value !== undefined;
 
 // ---- UI updates ----
 function render() {
-  tempEl.textContent = state.temperature.toFixed(1);
-  waterEl.textContent = Math.round(state.water);
-  const level = Math.min(Math.max(state.water, 0), 100) / 100;
+  const m = currentMachine();
+  tempEl.textContent = known(m?.temperature) ? m.temperature.toFixed(1) : "--";
+  ambientEl.textContent = known(m?.ambient) ? m.ambient.toFixed(1) : "--";
+  const water = m?.water;
+  waterEl.textContent = known(water) ? Math.round(water) : "--";
+  const level = known(water) ? Math.min(Math.max(water, 0), 100) / 100 : 0;
   jugWater.style.transform = `translateY(${(1 - level) * JUG_HEIGHT}px)`;
-  const low = state.water < 20;
+  const low = known(water) && water < 20;
   jugWave.classList.toggle("low", low);
   waterChip.classList.toggle("low", low);
+
+  // Iemand anders is al aan het zetten op deze machine
+  const busy = Boolean(m?.busy) && !state.brewing;
+  busyChip.hidden = !busy;
+  brewBtn.disabled = state.brewing || busy || !m;
+
+  machinePicker.querySelectorAll(".drink-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.machine === state.machineId);
+    btn.disabled = state.brewing; // niet wisselen tijdens het zetten
+  });
+}
+
+// ---- Machinekeuze ----
+function selectMachine(id) {
+  state.machineId = id;
+  localStorage.setItem(MACHINE_KEY, id);
+  render();
+}
+
+// Knoppen alleen opnieuw opbouwen als er machines of namen veranderen
+let pickerKey = "";
+function renderPicker() {
+  const key = JSON.stringify(state.machines.map((m) => [m.id, m.name]));
+  if (key === pickerKey) return;
+  pickerKey = key;
+  machinePicker.replaceChildren(
+    ...state.machines.map((m) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "drink-btn";
+      btn.dataset.machine = m.id;
+      btn.textContent = m.name;
+      btn.addEventListener("click", () => selectMachine(m.id));
+      return btn;
+    }),
+  );
+  // Ene machine: geen keuze nodig
+  machinePicker.hidden = state.machines.length < 2;
 }
 
 // ---- Koffietas ----
@@ -105,15 +155,17 @@ document.querySelectorAll(".drink-btn").forEach((btn) => {
 brewBtn.addEventListener("click", async () => {
   const cups = Number(cupsInput.value);
   const strength = Number(strengthInput.value);
+  const m = currentMachine();
+  if (!m) return;
 
-  if (state.water < cups * WATER_PER_CUP) {
-    statusEl.textContent = "Te weinig water, vul het reservoir bij!";
+  if (known(m.water) && m.water < cups * WATER_PER_CUP) {
+    statusEl.textContent = `Te weinig water in ${m.name}, vul het reservoir bij!`;
     return;
   }
 
   state.brewing = true;
-  brewBtn.disabled = true;
-  const what = `${cups} kopje(s) ${STRENGTH_LABELS[strength].toLowerCase()} ${DRINKS[drink].name}`;
+  render();
+  const what = `${cups} kopje(s) ${STRENGTH_LABELS[strength].toLowerCase()} ${DRINKS[drink].name} (${m.name})`;
   statusEl.textContent = `Bestelling versturen: ${what}...`;
 
   emptyCup();
@@ -121,31 +173,34 @@ brewBtn.addEventListener("click", async () => {
 
   let timing;
   try {
-    timing = await sendBrewCommand({ cups, strength, drink });
+    timing = await sendBrewCommand({ machine: m.id, cups, strength, drink });
   } catch (err) {
     state.brewing = false;
-    brewBtn.disabled = false;
+    render();
     statusEl.textContent = `Zetten mislukt: ${err.message}`;
     cupCaption.textContent = "Mislukt";
     setCupLevel(0);
     return;
   }
 
-  // Zelfde volgorde als de machine: eerst doseren (servo), dan vullen (relais)
-  statusEl.textContent = `Doseren: ${what}...`;
-  cupCaption.textContent = `Doseren… (${cups}×)`;
-  await delay(timing.dose_seconds * 1000);
-
+  // Zoals de machine: doseren (servo) en vullen (relais) beginnen tegelijk
+  const { dose_seconds: dose, fill_seconds: fill } = timing;
+  const total = timing.total_seconds ?? Math.max(dose, fill);
   statusEl.textContent = `Bezig met ${what}...`;
-  cupCaption.textContent = `Vullen… (${cups}×)`;
-  setCupLevel(CUP_FULL, "brewing", timing.fill_seconds);
-  await delay(timing.fill_seconds * 1000);
+  cupCaption.textContent = `Doseren & vullen… (${cups}×)`;
+  setCupLevel(CUP_FULL, "brewing", fill);
+
+  // Het deel dat het eerst klaar is, valt weg uit het onderschrift
+  await delay(Math.min(dose, fill) * 1000);
+  if (dose < fill) cupCaption.textContent = `Vullen… (${cups}×)`;
+  else if (fill < dose) cupCaption.textContent = `Doseren… (${cups}×)`;
+  await delay((total - Math.min(dose, fill)) * 1000);
 
   steam.classList.add("on");
   cupCaption.textContent = drink === "koffie" ? "Klaar! ☕" : "Klaar! 🍫";
 
   state.brewing = false;
-  brewBtn.disabled = false;
+  render();
   statusEl.textContent = DRINKS[drink].done;
   pollSensors();
   loadStats();
@@ -253,11 +308,11 @@ async function loadStats() {
   }
 }
 
-document.querySelectorAll(".period-btn").forEach((btn) => {
+document.querySelectorAll(".period-btn[data-period]").forEach((btn) => {
   btn.addEventListener("click", () => {
     period = btn.dataset.period;
     document
-      .querySelectorAll(".period-btn")
+      .querySelectorAll(".period-btn[data-period]")
       .forEach((b) => b.classList.toggle("active", b === btn));
     loadStats();
   });
@@ -355,12 +410,72 @@ if (isAdmin) {
   setInterval(loadPrediction, 60000);
 }
 
+// ---- Machines een bijnaam geven (alleen admin) ----
+const machinesPanel = document.getElementById("machines-panel");
+const machineNames = document.getElementById("machine-names");
+
+// Eén keer opbouwen per set machines, zodat het polsen niet door je typen heen schrijft
+let namesKey = "";
+function renderMachineNames() {
+  if (!isAdmin) return;
+  const key = state.machines.map((m) => m.id).join(",");
+  if (key === namesKey) return;
+  namesKey = key;
+  machineNames.replaceChildren(
+    ...state.machines.map((m) => {
+      const form = document.createElement("form");
+      form.className = "machine-name";
+      const label = document.createElement("label");
+      label.htmlFor = `machine-name-${m.id}`;
+      label.textContent = `MQTT-id: ${m.id}`;
+      const input = document.createElement("input");
+      input.id = `machine-name-${m.id}`;
+      input.value = m.name;
+      input.maxLength = 40;
+      input.required = true;
+      const save = document.createElement("button");
+      save.type = "submit";
+      save.className = "period-btn";
+      save.textContent = "Opslaan";
+      const message = document.createElement("span");
+      message.className = "message";
+      form.append(label, input, save, message);
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        save.disabled = true;
+        message.classList.remove("error");
+        message.textContent = "Opslaan…";
+        try {
+          const result = await renameMachine(m.id, input.value.trim());
+          input.value = result.name;
+          message.textContent = "Opgeslagen ✓";
+          const machine = state.machines.find((x) => x.id === m.id);
+          if (machine) machine.name = result.name;
+          renderPicker();
+          render();
+        } catch (err) {
+          message.classList.add("error");
+          message.textContent = err.message;
+        } finally {
+          save.disabled = false;
+        }
+      });
+      return form;
+    }),
+  );
+}
+
+if (isAdmin) machinesPanel.hidden = false;
+
 // ---- Sensorwaarden ophalen ----
 async function pollSensors() {
   try {
     const data = await fetchSensorData();
-    state.temperature = data.temperature;
-    state.water = data.water;
+    state.machines = data.machines;
+    if (!currentMachine() && state.machines.length) selectMachine(state.machines[0].id);
+    renderPicker();
+    renderMachineNames();
     render();
   } catch (err) {
     statusEl.textContent = "Geen verbinding met de server";

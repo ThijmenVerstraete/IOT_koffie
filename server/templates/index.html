@@ -31,10 +31,14 @@
       <div class="machine-head">
         <h2>Machine</h2>
         <div class="chips">
-          <span class="chip">🌡️ <span id="temperature">--</span> °C</span>
-          <span class="chip" id="water-chip">💧 <span id="water">--</span> %</span>
+          <span class="chip" title="Koffietemperatuur">🌡️ <span id="temperature">--</span> °C</span>
+          <span class="chip" title="Omgevingstemperatuur">🏠 <span id="ambient">--</span> °C</span>
+          <span class="chip" id="water-chip" title="Waterniveau">💧 <span id="water">--</span> %</span>
+          <span class="chip busy" id="busy-chip" hidden>⏳ Bezig</span>
         </div>
       </div>
+      <!-- Knoppen per machine, gevuld door script.js -->
+      <div class="drink machine-picker" id="machine-picker" role="group" aria-label="Kies een machine"></div>
 
       <div class="visuals">
         <figure class="visual">
@@ -130,6 +134,12 @@
     </section>
 
     <!-- Alleen zichtbaar voor admins (de server controleert dit ook) -->
+    <section class="panel machines-admin" id="machines-panel" hidden>
+      <h2>Machines <span class="badge">Admin</span></h2>
+      <p class="prediction-sub">Geef elke machine een bijnaam, bv. Keuken of Vergaderzaal. Gebruikers zien alleen de bijnaam.</p>
+      <div class="machine-names" id="machine-names"></div>
+    </section>
+
     <section class="panel prediction" id="prediction-panel" hidden>
       <div class="usage-head">
         <h2>Voorspelling volgende bestelling <span class="badge">Admin</span></h2>

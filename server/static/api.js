@@ -69,23 +69,36 @@ export async function apiFetch(url, options = {}) {
 }
 
 // ---- Calls to the Flask server ----
-export async function sendBrewCommand({ cups, strength, drink }) {
+export async function sendBrewCommand({ machine, cups, strength, drink }) {
   const res = await apiFetch("/api/brew", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ cups, strength, drink }),
+    body: JSON.stringify({ machine, cups, strength, drink }),
   });
 
   const body = await res.json().catch(() => ({}));
 
   if (!res.ok) throw new Error(body.error || "Zetten mislukt");
-  return body; // { ok, cups, strength, drink, dose_seconds, fill_seconds }
+  return body; // { ok, machine, cups, strength, drink, dose_seconds, fill_seconds }
 }
 
 export async function fetchSensorData() {
   const res = await apiFetch("/api/status");
   if (!res.ok) throw new Error("Status failed");
-  return res.json(); // { temperature, water, distance, slider, mqtt, busy }
+  // { mqtt, machines: [{ id, name, busy, temperature, ambient, water, distance }] }
+  return res.json();
+}
+
+// Alleen admin: bijnaam van een machine aanpassen
+export async function renameMachine(id, name) {
+  const res = await apiFetch(`/api/machines/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || "Opslaan mislukt");
+  return body; // { ok, id, name }
 }
 
 export async function fetchStats(period) {

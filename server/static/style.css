@@ -424,6 +424,75 @@ input[type="range"] {
   border-left: 4px solid #3f8f5a;
 }
 
+/* ---------- Machinekeuze ---------- */
+.machine-picker {
+  margin: 0 0 16px;
+  flex-wrap: wrap;
+}
+.machine-picker[hidden] {
+  display: none;
+}
+.machine-picker .drink-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.chip.busy {
+  background: #fdf0d5;
+}
+.chip[hidden] {
+  display: none;
+}
+
+/* ---------- Machines (admin) ---------- */
+.machines-admin {
+  grid-column: 1 / -1;
+}
+.machines-admin[hidden] {
+  display: none;
+}
+.machine-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+.machine-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+}
+.machine-name label {
+  width: 100%;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.machine-name input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--track);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+  font-size: 0.95rem;
+}
+.machine-name input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.machine-name .message {
+  width: 100%;
+  min-height: 1.2em;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.machine-name .message.error {
+  color: var(--warn);
+}
+
 /* ---------- Voorspelling (admin) ---------- */
 .prediction {
   grid-column: 1 / -1;

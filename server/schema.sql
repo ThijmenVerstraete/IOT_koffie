@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS coffee_requests (
     strength     INTEGER NOT NULL CHECK (strength BETWEEN 1 AND 3),  -- 1 mild, 2 medium, 3 strong
     water_used   INTEGER NOT NULL,                             -- % of the tank
     drink        TEXT    NOT NULL DEFAULT 'koffie',            -- 'koffie' or 'choco'
-    user_id      INTEGER REFERENCES users (id)                 -- who pressed the button
+    user_id      INTEGER REFERENCES users (id),                -- who pressed the button
+    machine_id   TEXT    REFERENCES machines (id)              -- which machine (NULL: before there were two)
 );
 
 -- Readings from the machine / PSoC board
@@ -15,7 +16,16 @@ CREATE TABLE IF NOT EXISTS sensor_data (
     recorded_at TEXT    NOT NULL DEFAULT (datetime('now')),    -- UTC
     temperature REAL,                                          -- degrees Celsius
     water_level REAL,                                          -- % of the tank
-    slider      INTEGER                                        -- CapSense slider 0-100
+    slider      INTEGER,                                       -- CapSense slider 0-100 (no longer used)
+    machine_id  TEXT    REFERENCES machines (id),              -- which machine
+    ambient     REAL                                           -- room temperature, degrees Celsius
+);
+
+-- The coffee machines. id = first part of their MQTT topics (psoc1, psoc2),
+-- name = nickname chosen by an admin (e.g. "Keuken"). Rows are added at startup from MACHINES.
+CREATE TABLE IF NOT EXISTS machines (
+    id   TEXT PRIMARY KEY,
+    name TEXT NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_coffee_requests_time ON coffee_requests (requested_at);
