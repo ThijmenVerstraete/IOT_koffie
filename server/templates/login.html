@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Inloggen – Koffiemachine</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="login-page">
+  <main class="card">
+    <h1>☕ Koffiemachine</h1>
+    <p class="status">Log in om verder te gaan</p>
+
+    <form id="login-form" class="login-form">
+      <label for="username">Gebruikersnaam</label>
+      <input type="text" id="username" name="username" autocomplete="username" autocapitalize="none" required autofocus>
+
+      <label for="password">Wachtwoord</label>
+      <input type="password" id="password" name="password" autocomplete="current-password" required>
+
+      <p class="login-error" id="login-error" role="alert"></p>
+      <button type="submit" id="login-btn">Inloggen</button>
+    </form>
+  </main>
+
+  <script type="module" src="{{ url_for('static', filename='login.js') }}"></script>
+</body>
+</html>
